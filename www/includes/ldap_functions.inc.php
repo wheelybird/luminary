@@ -491,183 +491,126 @@ function ldap_get_group_entry($ldap_connection,$group_name) {
 
 ##################################
 
-function ldap_get_group_members($ldap_connection,$group_name,$start=0,$entries=NULL,$sort="asc") {
+function ldap_get_group_members($ldap_connection, $group_name, $start = 0,
+    $entries = NULL, $sort = "asc") {
+    global $log_prefix, $LDAP, $LDAP_DEBUG;
 
- global $log_prefix, $LDAP, $LDAP_DEBUG;
+    $spec = ldap_group_membership_spec($ldap_connection, $group_name);
+    if ($spec === NULL) {
+        return array();
+    }
+    $attribute = $spec['attribute'];
+    $lower_attribute = strtolower($attribute);
+    $uses_uid = $spec['uses_uid'];
 
- $rfc2307bis_available = ldap_detect_rfc2307bis($ldap_connection);
-
- $ldap_search_query = "({$LDAP['group_attribute']}=". ldap_escape($group_name, "", LDAP_ESCAPE_FILTER) . ")";
- $ldap_search = @ ldap_search($ldap_connection, "{$LDAP['group_dn']}", $ldap_search_query, array($LDAP['group_membership_attribute']));
-
- if ($ldap_search === false) {
-  if ($LDAP_DEBUG == TRUE) { error_log("$log_prefix LDAP search failed for group {$group_name}: " . ldap_error($ldap_connection), 0); }
-  return array();
- }
-
- $result = @ ldap_get_entries($ldap_connection, $ldap_search);
- if ($result) { $result_count = $result['count']; } else { $result_count = 0; }
-
- $records = array();
-
- if ($result_count > 0) {
-
-  // Check if the membership attribute exists in the result (use lowercase key)
-  $membership_attr = strtolower($LDAP['group_membership_attribute']);
-  if (isset($result[0][$membership_attr]) && is_array($result[0][$membership_attr])) {
-   foreach ($result[0][$membership_attr] as $key => $value) {
-
-    if ($key !== 'count' and !empty($value)) {
-     // Skip placeholder member for RFC2307bis
-     if ($value === "cn=placeholder") {
-      continue;
-     }
-     $this_member = preg_replace("/^.*?=(.*?),.*/", "$1", $value);
-     array_push($records, $this_member);
-     if ($LDAP_DEBUG == TRUE) { error_log("$log_prefix {$value} is a member",0); }
+    $query = "({$LDAP['group_attribute']}="
+        . ldap_escape($group_name, "", LDAP_ESCAPE_FILTER) . ")";
+    $search = @ldap_search($ldap_connection, "{$LDAP['group_dn']}", $query,
+        array($attribute));
+    if ($search === false) {
+        if ($LDAP_DEBUG == TRUE) {
+            error_log("$log_prefix ldap_get_group_members: search failed for "
+                . "{$group_name}: " . ldap_error($ldap_connection), 0);
+        }
+        return array();
     }
 
-   }
-  }
+    $result = ldap_get_entries($ldap_connection, $search);
+    if (!$result || $result['count'] < 1 || !isset($result[0][$lower_attribute])) {
+        return array();
+    }
 
-  $actual_result_count = count($records);
-  if ($LDAP_DEBUG == TRUE) { error_log("$log_prefix LDAP returned $actual_result_count members of {$group_name} when using this search: $ldap_search_query and this filter: {$LDAP['group_membership_attribute']}",0); }
+    $records = array();
+    foreach ($result[0][$lower_attribute] as $key => $value) {
+        if ($key === 'count' || $value === '' || $value === 'cn=placeholder') {
+            continue;
+        }
+        $records[] = $uses_uid
+            ? $value
+            : ldap_account_id_from_dn($ldap_connection, $value);
+    }
 
-  if ($actual_result_count > 0) {
-   if ($sort == "asc") { sort($records); } else { rsort($records); }
-   return(array_slice($records,$start,$entries));
-  }
-  else {
-   return array();
-  }
-
- }
- else {
-  return array();
- }
-
-}
-
-
-##################################
-
-function ldap_is_group_member($ldap_connection,$group_name,$username) {
-
- global $log_prefix, $LDAP, $LDAP_DEBUG;
-
- $rfc2307bis_available = ldap_detect_rfc2307bis($ldap_connection);
-
- $ldap_search_query = "({$LDAP['group_attribute']}=" . ldap_escape($group_name, "", LDAP_ESCAPE_FILTER) . ")";
- // Explicitly request the membership attribute
- $ldap_search = @ ldap_search($ldap_connection, "{$LDAP['group_dn']}", $ldap_search_query, array($LDAP['group_membership_attribute']));
-
- if ($ldap_search) {
-   $result = ldap_get_entries($ldap_connection, $ldap_search);
-
-   // Check if group exists
-   if ($result['count'] == 0) {
-     return FALSE;
-   }
-
-   // If group membership uses UIDs (RFC2307), just use the username
-   // If it uses DNs (RFC2307BIS), we need to look up the full DN
-   if ($LDAP['group_membership_uses_uid'] == FALSE) {
-     // Search for user's full DN to handle nested OUs (fixes #246)
-     $user_search_query = "({$LDAP['account_attribute']}=" . ldap_escape($username, "", LDAP_ESCAPE_FILTER) . ")";
-     $user_search = @ ldap_search($ldap_connection, "{$LDAP['user_dn']}", $user_search_query, array('dn'));
-
-     if ($user_search) {
-       $user_result = ldap_get_entries($ldap_connection, $user_search);
-       if ($user_result['count'] == 1) {
-         $username = $user_result[0]['dn'];
-       } else {
-         // User not found or multiple results
-         if ($LDAP_DEBUG == TRUE) {
-           error_log("$log_prefix ldap_is_group_member: Could not find unique DN for user $username (found {$user_result['count']} results)",0);
-         }
-         return FALSE;
-       }
-     } else {
-       if ($LDAP_DEBUG == TRUE) {
-         error_log("$log_prefix ldap_is_group_member: Failed to search for user $username: " . ldap_error($ldap_connection),0);
-       }
-       return FALSE;
-     }
-   }
-
-   // Check if membership attribute exists in the result
-   $membership_attr = strtolower($LDAP['group_membership_attribute']);
-   if (!isset($result[0][$membership_attr])) {
-     return FALSE;
-   }
-
-   // Placeholder member should never match a real user
-   if (preg_grep ("/^{$username}$/i", $result[0][$membership_attr])) {
-     return TRUE;
-   }
-   else {
-     return FALSE;
-   }
- }
- else {
-  return FALSE;
- }
-
-}
-
-
-##################################
-
-function ldap_user_group_membership($ldap_connection,$username) {
-
- global $log_prefix, $LDAP, $LDAP_DEBUG;
-
- $rfc2307bis_available = ldap_detect_rfc2307bis($ldap_connection);
-
- // If group membership uses UIDs (RFC2307), just use the username
- // If it uses DNs (RFC2307BIS), we need to look up the full DN
- if ($LDAP['group_membership_uses_uid'] == FALSE) {
-  // Search for user's full DN to handle nested OUs (fixes #246)
-  $user_search_query = "({$LDAP['account_attribute']}=" . ldap_escape($username, "", LDAP_ESCAPE_FILTER) . ")";
-  $user_search = @ ldap_search($ldap_connection, "{$LDAP['user_dn']}", $user_search_query, array('dn'));
-
-  if ($user_search) {
-    $user_result = ldap_get_entries($ldap_connection, $user_search);
-    if ($user_result['count'] == 1) {
-      $username = $user_result[0]['dn'];
+    if ($sort == "asc") {
+        sort($records);
     } else {
-      // User not found or multiple results
-      if ($LDAP_DEBUG == TRUE) {
-        error_log("$log_prefix ldap_user_group_membership: Could not find unique DN for user $username (found {$user_result['count']} results)",0);
-      }
-      return array();
+        rsort($records);
     }
-  } else {
-    if ($LDAP_DEBUG == TRUE) {
-      error_log("$log_prefix ldap_user_group_membership: Failed to search for user $username: " . ldap_error($ldap_connection),0);
-    }
-    return array();
-  }
- }
-
- $ldap_search_query = "(&(objectClass=posixGroup)({$LDAP['group_membership_attribute']}={$username}))";
- $ldap_search = @ ldap_search($ldap_connection, "{$LDAP['group_dn']}", $ldap_search_query, array($LDAP['group_attribute']));
- $result = ldap_get_entries($ldap_connection, $ldap_search);
-
- $groups = array();
- foreach ($result as $record) {
-  if (isset($record[$LDAP['group_attribute']][0])) {
-   array_push($groups, $record[$LDAP['group_attribute']][0]);
-  }
- }
- sort($groups);
- return $groups;
-
+    return array_slice($records, $start, $entries);
 }
+function ldap_is_group_member($ldap_connection, $group_name, $username) {
+    global $log_prefix, $LDAP, $LDAP_DEBUG;
 
+    $spec = ldap_group_membership_spec($ldap_connection, $group_name);
+    if ($spec === NULL) {
+        return FALSE;
+    }
+    $identity = ldap_user_identity($ldap_connection, $username);
+    $value = $spec['uses_uid'] ? $identity['uid'] : $identity['dn'];
+    $attribute = $spec['attribute'];
+    $lower_attribute = strtolower($attribute);
 
-##################################
+    $query = "({$LDAP['group_attribute']}="
+        . ldap_escape($group_name, "", LDAP_ESCAPE_FILTER) . ")";
+    $search = @ldap_search($ldap_connection, "{$LDAP['group_dn']}", $query,
+        array($attribute));
+    if (!$search) {
+        return FALSE;
+    }
+    $entry = ldap_get_entries($ldap_connection, $search);
+    if (!$entry || $entry['count'] < 1 || !isset($entry[0][$lower_attribute])) {
+        return FALSE;
+    }
+    foreach ($entry[0][$lower_attribute] as $key => $member) {
+        if ($key !== 'count' && strcasecmp($member, $value) === 0) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+function ldap_user_group_membership($ldap_connection, $username) {
+    global $log_prefix, $LDAP, $LDAP_DEBUG;
 
+    $identity = ldap_user_identity($ldap_connection, $username);
+    $uid = $identity['uid'];
+    $dn = $identity['dn'];
+
+    $filters = array();
+    if ($uid !== '') {
+        $filters[] = '(&(objectClass=posixGroup)(memberUid='
+            . ldap_escape($uid, "", LDAP_ESCAPE_FILTER) . '))';
+    }
+    if ($dn !== '') {
+        $filters[] = '(&(objectClass=groupOfNames)(member='
+            . ldap_escape($dn, "", LDAP_ESCAPE_FILTER) . '))';
+        $filters[] = '(&(objectClass=groupOfUniqueNames)(uniqueMember='
+            . ldap_escape($dn, "", LDAP_ESCAPE_FILTER) . '))';
+    }
+    if (empty($filters)) {
+        return array();
+    }
+
+    $query = '(|' . implode('', $filters) . ')';
+    $search = @ldap_search($ldap_connection, "{$LDAP['group_dn']}", $query,
+        array($LDAP['group_attribute']));
+    if (!$search) {
+        if ($LDAP_DEBUG == TRUE) {
+            error_log("$log_prefix ldap_user_group_membership: search failed: "
+                . ldap_error($ldap_connection), 0);
+        }
+        return array();
+    }
+
+    $result = ldap_get_entries($ldap_connection, $search);
+    $groups = array();
+    foreach ($result as $record) {
+        if (isset($record[$LDAP['group_attribute']][0])) {
+            $groups[] = $record[$LDAP['group_attribute']][0];
+        }
+    }
+    $groups = array_values(array_unique($groups));
+    sort($groups);
+    return $groups;
+}
 function ldap_new_group($ldap_connection,$group_name,$initial_member="",$extra_attributes=array()) {
 
  global $log_prefix, $LDAP, $LDAP_DEBUG;
@@ -1251,148 +1194,80 @@ function ldap_delete_account($ldap_connection,$username) {
 
 ##################################
 
-function ldap_add_member_to_group($ldap_connection,$group_name,$username) {
+function ldap_add_member_to_group($ldap_connection, $group_name, $username) {
+    global $log_prefix, $LDAP, $LDAP_DEBUG, $MFA_FEATURE_ENABLED;
 
-  global $log_prefix, $LDAP, $LDAP_DEBUG, $MFA_FEATURE_ENABLED;
-
-  $account_identifier = $username;
-
-  $rfc2307bis_available = ldap_detect_rfc2307bis($ldap_connection);
-
-  $group_dn = "{$LDAP['group_attribute']}=" . ldap_escape($group_name, "", LDAP_ESCAPE_FILTER) . ",{$LDAP['group_dn']}";
-
-  // If group membership uses DNs (RFC2307BIS), look up the user's full DN
-  if ($LDAP['group_membership_uses_uid'] == FALSE) {
-    // Search for user's full DN to handle nested OUs (fixes #246)
-    $user_search_query = "({$LDAP['account_attribute']}=" . ldap_escape($username, "", LDAP_ESCAPE_FILTER) . ")";
-    $user_search = @ ldap_search($ldap_connection, "{$LDAP['user_dn']}", $user_search_query, array('dn'));
-
-    if ($user_search) {
-      $user_result = ldap_get_entries($ldap_connection, $user_search);
-      if ($user_result['count'] == 1) {
-        $username = $user_result[0]['dn'];
-      } else {
-        // User not found or multiple results
-        if ($LDAP_DEBUG == TRUE) {
-          error_log("$log_prefix ldap_add_member_to_group: Could not find unique DN for user $username (found {$user_result['count']} results)",0);
-        }
+    $account_identifier = $username;
+    $spec = ldap_group_membership_spec($ldap_connection, $group_name);
+    if ($spec === NULL) {
         return FALSE;
-      }
-    } else {
-      if ($LDAP_DEBUG == TRUE) {
-        error_log("$log_prefix ldap_add_member_to_group: Failed to search for user $username: " . ldap_error($ldap_connection),0);
-      }
-      return FALSE;
     }
-  }
+    $identity = ldap_user_identity($ldap_connection, $username);
+    $value = $spec['uses_uid'] ? $identity['uid'] : $identity['dn'];
+    $attribute = $spec['attribute'];
+    $group_dn = "{$LDAP['group_attribute']}="
+        . ldap_escape($group_name, "", LDAP_ESCAPE_FILTER)
+        . ",{$LDAP['group_dn']}";
 
-  // For RFC2307bis, check if placeholder exists and remove it before adding real member
-  if ($rfc2307bis_available) {
-   $members = ldap_get_group_members($ldap_connection, $group_name);
-   if (empty($members)) {
-    // Group is empty (only has placeholder), remove placeholder first
-    $remove_placeholder = array($LDAP['group_membership_attribute'] => "cn=placeholder");
-    @ ldap_mod_del($ldap_connection,$group_dn,$remove_placeholder);
-    if ($LDAP_DEBUG == TRUE) { error_log("$log_prefix Removed placeholder from group '$group_name'",0); }
-   }
-  }
-
-  $group_update = array($LDAP['group_membership_attribute'] => $username);
-  $update = @ ldap_mod_add($ldap_connection,$group_dn,$group_update);
-
-  if ($update) {
-   error_log("$log_prefix Added $username to group '$group_name'",0);
-   if ($MFA_FEATURE_ENABLED == TRUE) {
-     include_once "totp_functions.inc.php";
-     if (totp_group_requires_mfa($ldap_connection, $group_name)) {
-       totp_start_grace_period($ldap_connection, $account_identifier);
-     }
-   }
-   return TRUE;
-  }
-  else {
-   ldap_get_option($ldap_connection, LDAP_OPT_DIAGNOSTIC_MESSAGE, $detailed_err);
-   error_log("$log_prefix Couldn't add $username to group '{$group_name}': " . ldap_error($ldap_connection) . " -- " . $detailed_err,0);
-   return FALSE;
-  }
-
-}
-
-
-##################################
-
-function ldap_delete_member_from_group($ldap_connection,$group_name,$username) {
-
-  global $log_prefix, $LDAP, $LDAP_DEBUG, $USER_ID;
-
-  if ($group_name == $LDAP['admins_group'] and $username == $USER_ID) {
-    error_log("$log_prefix Won't remove {$username} from {$group_name} because you're logged in as {$username} and {$group_name} is the admin group.",0);
-    return FALSE;
-  }
-  else {
-    $rfc2307bis_available = ldap_detect_rfc2307bis($ldap_connection);
-
-    $group_dn = "{$LDAP['group_attribute']}=" . ldap_escape($group_name, "", LDAP_ESCAPE_FILTER) . ",{$LDAP['group_dn']}";
-
-    // If group membership uses DNs (RFC2307BIS), look up the user's full DN
-    if ($LDAP['group_membership_uses_uid'] == FALSE and $username != "") {
-      // Search for user's full DN to handle nested OUs (fixes #246)
-      $user_search_query = "({$LDAP['account_attribute']}=" . ldap_escape($username, "", LDAP_ESCAPE_FILTER) . ")";
-      $user_search = @ ldap_search($ldap_connection, "{$LDAP['user_dn']}", $user_search_query, array('dn'));
-
-      if ($user_search) {
-        $user_result = ldap_get_entries($ldap_connection, $user_search);
-        if ($user_result['count'] == 1) {
-          $username = $user_result[0]['dn'];
-        } else {
-          // User not found or multiple results
-          if ($LDAP_DEBUG == TRUE) {
-            error_log("$log_prefix ldap_delete_member_from_group: Could not find unique DN for user $username (found {$user_result['count']} results)",0);
-          }
-          return FALSE;
-        }
-      } else {
-        if ($LDAP_DEBUG == TRUE) {
-          error_log("$log_prefix ldap_delete_member_from_group: Failed to search for user $username: " . ldap_error($ldap_connection),0);
-        }
-        return FALSE;
-      }
+    if (!$spec['uses_uid'] && empty(ldap_get_group_members($ldap_connection, $group_name))) {
+        @ldap_mod_del($ldap_connection, $group_dn, array($attribute => 'cn=placeholder'));
     }
 
-    $group_update = array($LDAP['group_membership_attribute'] => $username);
-    $update = @ ldap_mod_del($ldap_connection,$group_dn,$group_update);
-
+    $update = @ldap_mod_add($ldap_connection, $group_dn, array($attribute => $value));
     if ($update) {
-     error_log("$log_prefix Removed '$username' from $group_name",0);
-
-     // For RFC2307bis, add placeholder if group is now empty
-     if ($rfc2307bis_available) {
-      $members = ldap_get_group_members($ldap_connection, $group_name);
-      if (empty($members)) {
-       // Group is now empty, add placeholder back
-       $add_placeholder = array($LDAP['group_membership_attribute'] => "cn=placeholder");
-       $placeholder_add = @ ldap_mod_add($ldap_connection,$group_dn,$add_placeholder);
-       if ($placeholder_add) {
-        if ($LDAP_DEBUG == TRUE) { error_log("$log_prefix Added placeholder to empty group '$group_name'",0); }
-       }
-       else {
-        error_log("$log_prefix Warning: Couldn't add placeholder to empty group '$group_name': " . ldap_error($ldap_connection),0);
-       }
-      }
-     }
-
-     return TRUE;
+        error_log("$log_prefix Added $value to group '$group_name'", 0);
+        if ($MFA_FEATURE_ENABLED == TRUE) {
+            include_once "totp_functions.inc.php";
+            if (totp_group_requires_mfa($ldap_connection, $group_name)) {
+                totp_start_grace_period($ldap_connection, $account_identifier);
+            }
+        }
+        return TRUE;
     }
-    else {
-     error_log("$log_prefix Couldn't remove '$username' from {$group_name}: " . ldap_error($ldap_connection),0);
-     return FALSE;
-    }
-  }
+
+    ldap_get_option($ldap_connection, LDAP_OPT_DIAGNOSTIC_MESSAGE, $detailed_err);
+    error_log("$log_prefix Couldn't add $value to group '{$group_name}': "
+        . ldap_error($ldap_connection) . " -- " . $detailed_err, 0);
+    return FALSE;
 }
+function ldap_delete_member_from_group($ldap_connection, $group_name, $username) {
+    global $log_prefix, $LDAP, $LDAP_DEBUG, $USER_ID;
 
+    if ($group_name == $LDAP['admins_group'] && $username == $USER_ID) {
+        error_log("$log_prefix Won't remove {$username} from {$group_name} because "
+            . "you're logged in as {$username} and {$group_name} is the admin group.", 0);
+        return FALSE;
+    }
 
-##################################
+    $spec = ldap_group_membership_spec($ldap_connection, $group_name);
+    if ($spec === NULL) {
+        return FALSE;
+    }
+    $identity = ldap_user_identity($ldap_connection, $username);
+    $value = $spec['uses_uid'] ? $identity['uid'] : $identity['dn'];
+    $attribute = $spec['attribute'];
+    $group_dn = "{$LDAP['group_attribute']}="
+        . ldap_escape($group_name, "", LDAP_ESCAPE_FILTER)
+        . ",{$LDAP['group_dn']}";
 
+    $update = @ldap_mod_del($ldap_connection, $group_dn, array($attribute => $value));
+    if (!$update) {
+        error_log("$log_prefix Couldn't remove '$value' from {$group_name}: "
+            . ldap_error($ldap_connection), 0);
+        return FALSE;
+    }
+
+    error_log("$log_prefix Removed '$value' from $group_name", 0);
+    if (!$spec['uses_uid'] && empty(ldap_get_group_members($ldap_connection, $group_name))) {
+        $placeholder = @ldap_mod_add($ldap_connection, $group_dn,
+            array($attribute => 'cn=placeholder'));
+        if (!$placeholder) {
+            error_log("$log_prefix Warning: couldn't add placeholder to empty group "
+                . "'$group_name': " . ldap_error($ldap_connection), 0);
+        }
+    }
+    return TRUE;
+}
 function ldap_change_password($ldap_connection,$username,$new_password) {
 
  global $log_prefix, $LDAP, $LDAP_DEBUG;
@@ -1736,6 +1611,108 @@ function decode_ldap_value($value) {
 
     // Return unchanged for other types (null, bool, etc.)
     return $value;
+}
+
+
+
+
+##################################
+
+/**
+ * Determine the membership model used by a group.
+ *
+ * Luminary supports posixGroup/memberUid, groupOfNames/member and
+ * groupOfUniqueNames/uniqueMember. Directories can contain more than one
+ * model, so resolve the attribute per group rather than globally.
+ */
+function ldap_group_membership_spec($ldap_connection, $group_name) {
+    global $LDAP;
+
+    $group_dn = "{$LDAP['group_attribute']}="
+        . ldap_escape($group_name, "", LDAP_ESCAPE_FILTER)
+        . ",{$LDAP['group_dn']}";
+    $search = @ldap_read($ldap_connection, $group_dn, '(objectClass=*)', array('objectClass'));
+    if (!$search) {
+        return NULL;
+    }
+    $entry = ldap_get_entries($ldap_connection, $search);
+    if (!$entry || $entry['count'] < 1 || !isset($entry[0]['objectclass'])) {
+        return NULL;
+    }
+
+    $classes = array();
+    for ($i = 0; $i < $entry[0]['objectclass']['count']; $i++) {
+        $classes[] = strtolower($entry[0]['objectclass'][$i]);
+    }
+    if (in_array('groupofuniquenames', $classes)) {
+        return array('attribute' => 'uniqueMember', 'uses_uid' => FALSE);
+    }
+    if (in_array('groupofnames', $classes)) {
+        return array('attribute' => 'member', 'uses_uid' => FALSE);
+    }
+    if (in_array('posixgroup', $classes)) {
+        return array('attribute' => 'memberUid', 'uses_uid' => TRUE);
+    }
+
+    return array(
+        'attribute' => $LDAP['group_membership_attribute'],
+        'uses_uid' => $LDAP['group_membership_uses_uid'] == TRUE,
+    );
+}
+
+function ldap_user_identity($ldap_connection, $username) {
+    global $LDAP;
+
+    $uid = $username;
+    $dn = $username;
+    $account_attribute = strtolower($LDAP['account_attribute']);
+
+    if (strpos($username, '=') === false) {
+        $query = "({$LDAP['account_attribute']}="
+            . ldap_escape($username, "", LDAP_ESCAPE_FILTER) . ")";
+        $search = @ldap_search($ldap_connection, $LDAP['user_dn'], $query,
+            array('dn', $LDAP['account_attribute']));
+        if ($search) {
+            $entry = ldap_get_entries($ldap_connection, $search);
+            if ($entry['count'] == 1) {
+                $dn = $entry[0]['dn'];
+                if (isset($entry[0][$account_attribute])) {
+                    $uid = $entry[0][$account_attribute][0];
+                }
+            }
+        }
+    } else {
+        $read = @ldap_read($ldap_connection, $username, '(objectClass=*)',
+            array($LDAP['account_attribute']));
+        if ($read) {
+            $entry = ldap_get_entries($ldap_connection, $read);
+            if ($entry['count'] == 1 && isset($entry[0][$account_attribute])) {
+                $uid = $entry[0][$account_attribute][0];
+            }
+        }
+    }
+
+    return array('uid' => $uid, 'dn' => $dn);
+}
+
+function ldap_account_id_from_dn($ldap_connection, $dn) {
+    global $LDAP;
+
+    $read = @ldap_read($ldap_connection, $dn, '(objectClass=*)',
+        array($LDAP['account_attribute']));
+    if ($read) {
+        $entry = ldap_get_entries($ldap_connection, $read);
+        $key = strtolower($LDAP['account_attribute']);
+        if ($entry['count'] == 1 && isset($entry[0][$key])) {
+            return $entry[0][$key][0];
+        }
+    }
+
+    // Fallback for a DN whose entry cannot be read: use the first RDN value.
+    if (preg_match('/^(?:uid|cn)=([^,]+)/i', $dn, $match)) {
+        return $match[1];
+    }
+    return $dn;
 }
 
 ?>

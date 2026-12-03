@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- **[#293](https://github.com/wheelybird/luminary/issues/293)** - Account manager and group management now support mixed `groupOfNames`/`member` and `posixGroup`/`memberUid` groups in the same directory. Previously membership was read with a single global model, so groups using the other model appeared empty; group lists and add/remove operations had the same mismatch.
+
 ## [2.3.0] - 2026-11-26
 
 ### Security
