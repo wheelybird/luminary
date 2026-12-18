@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Security
+
+- **[#295](https://github.com/wheelybird/luminary/pull/295)** - Values in plain text input fields are now HTML-escaped, closing a stored cross-site scripting (XSS) hole. A value such as `"><script>…` saved in an attribute that renders as a text field (for example `displayName` or `title`, which users can edit on **My profile** by default) ran as script in the browser of whoever opened the form. With the default config only the user's own profile shows these fields. If you add a user-editable attribute to the account manager through `LDAP_ACCOUNT_ADDITIONAL_ATTRIBUTES`, or if attribute values come from another system, the script could run in an admin's session. Other input types were already escaped. This fix should have been part of v2.3.1, but was accidentally left out of that release. Thanks to **Peter Wilfahrt ([p-w](https://github.com/p-w))** for the private report and the fix.
+
 ## [2.3.1] - 2026-12-18
 
 ### Security
