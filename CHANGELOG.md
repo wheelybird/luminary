@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Security
+
+- The Docker image is now built on PHP 8.4.29 (`php:8.4.29-apache`), from the PHP security release of 17 December 2026. Two of the critical fixes are in the Apache module (`mod_php`), which the image uses: a use-after-free when Apache internally redirects a request that PHP is still handling (CVE-2026-151113), and memory corruption after a script included through `virtual()` or SSI is aborted (CVE-2026-150630). Luminary's default Apache config doesn't meet the demonstrated conditions for either, since it sets no PHP `ErrorDocument` and the code doesn't call `virtual()`, but other routes to CVE-2026-151113 are likely, and a custom config that points `ErrorDocument` at a PHP script is exposed. Until you upgrade, don't point `ErrorDocument 400` or `500` at a PHP script in any Apache config you mount into the container. The release's other critical fixes (CVE-2026-128988, CVE-2026-151070 and CVE-2026-150691) are in `escapeshellcmd()`, mysqlnd and the OPcache JIT, none of which Luminary uses.
+
 ## [2.3.0] - 2026-11-26
 
 ### Security

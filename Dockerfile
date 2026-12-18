@@ -1,5 +1,5 @@
-# Pinned for CVE-2026-109618 / CVE-2026-109619 (fixed in PHP 8.4.27). Bump on the next PHP security release.
-FROM php:8.4.28-apache
+# Pinned to a patch release (8.4.29: CVE-2026-151113 / CVE-2026-150630 in mod_php). Bump on the next PHP security release.
+FROM php:8.4.29-apache
 
 LABEL org.opencontainers.image.authors="wheelybird@wheelybird.com"
 LABEL org.opencontainers.image.title="Luminary"
