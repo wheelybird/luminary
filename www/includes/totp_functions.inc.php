@@ -444,10 +444,10 @@ function totp_set_secret($ldap_connection, $user_dn, $secret, $backup_codes = ar
  * @return bool True on success, false on failure
  */
 function totp_disable($ldap_connection, $user_dn) {
-  global $TOTP_ATTRS, $MFA_SCHEMA_OK;
+  global $TOTP_ATTRS;
 
   // Check if schema is available
-  if (!$MFA_SCHEMA_OK) {
+  if (!totp_schema_available($ldap_connection)) {
     error_log("totp_disable: Cannot disable TOTP - schema not available");
     return false;
   }

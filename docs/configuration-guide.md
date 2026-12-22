@@ -345,7 +345,7 @@ group side by side — the older ones keeping their `cn=lastGID` numbers.
 
 The `USER_EDITABLE_ATTRIBUTES` environment variable controls which LDAP attributes users can edit in their self-service profile.
 
-**Built-in safe defaults** (always editable):
+**Built-in defaults** (used when the variable isn't set; setting it replaces this list):
 - `telephonenumber` - Telephone Number
 - `mobile` - Mobile Number
 - `displayname` - Display Name
@@ -362,8 +362,10 @@ attribute:Label::InputType
 
 **Components:**
 - `attribute` - LDAP attribute name (required)
-- `:Label` - User-friendly label (optional, defaults to attribute name)
-- `::InputType` - HTML input type (optional, defaults to text)
+- `:Label` - User-friendly label (optional)
+- `::InputType` - HTML input type (optional)
+
+Attributes Luminary knows about, such as those above, keep their built-in label and input type unless you give your own. For others the label defaults to the attribute name and the input type to `text`. To use a comma in a label, put `~` before it.
 
 ### Input Types
 
@@ -380,6 +382,8 @@ attribute:Label::InputType
 
 - `attribute+` - Multi-valued attribute (same as `::multipleinput`)
 - `attribute^` - Binary/file upload (same as `::binary`)
+
+The suffix can also go at the end of the label, e.g. `sshPublicKey:SSH Keys+`.
 
 ### Examples
 

@@ -6,6 +6,7 @@ include_once "web_functions.inc.php";
 include_once "ldap_functions.inc.php";
 include_once "totp_functions.inc.php";
 include_once "module_functions.inc.php";
+include_once "audit_functions.inc.php";
 set_page_access("admin");
 
 render_header("$ORGANISATION_NAME account manager - MFA Status");
@@ -28,8 +29,10 @@ if (isset($_POST['disable_user_mfa'])) {
       $user_dn = $user_entry[0]['dn'];
 
       if (totp_disable($ldap_connection, $user_dn)) {
+        audit_log('mfa_disabled_by_admin', $username, 'Admin disabled MFA for user', 'success', $USER_ID);
         render_alert_banner("MFA disabled for user <strong>$username</strong>.");
       } else {
+        audit_log('mfa_disable_failure', $username, 'Failed to disable MFA for user', 'failure', $USER_ID);
         render_alert_banner("Failed to disable MFA for user <strong>$username</strong>.", "danger", 15000);
       }
     }
@@ -56,8 +59,10 @@ if (isset($_POST['reset_grace_period'])) {
       );
 
       if (ldap_mod_replace($ldap_connection, $user_dn, $modifications)) {
+        audit_log('mfa_grace_period_reset', $username, 'Admin reset MFA grace period for user', 'success', $USER_ID);
         render_alert_banner("Grace period reset for user <strong>$username</strong>.");
       } else {
+        audit_log('mfa_grace_period_reset_failure', $username, 'Failed to reset MFA grace period for user', 'failure', $USER_ID);
         render_alert_banner("Failed to reset grace period for user <strong>$username</strong>.", "danger", 15000);
       }
     }

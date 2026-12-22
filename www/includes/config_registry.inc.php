@@ -604,7 +604,7 @@ $CONFIG_REGISTRY = array(
   'USER_EDITABLE_ATTRIBUTES' => array(
     'category' => 'user_profile',
     'description' => 'User-editable attributes',
-    'help' => 'Comma-separated list of LDAP attributes users can edit in their profile. If not set, a sensible default list is used.',
+    'help' => 'Comma-separated list of LDAP attributes users can edit in their profile, each as attribute:Label::inputtype (label and input type are optional; attribute+ allows multiple values). If not set, a sensible default list is used.',
     'type' => 'array',
     'default' => array(
       'telephonenumber',
@@ -1477,16 +1477,87 @@ if (getenv('PASSWORD_RESET_ALLOWED_HOSTS')) {
 # User Profile Settings
 ##############################################################################
 
-// User-editable attributes - env var overrides the defaults entirely
-if (getenv('USER_EDITABLE_ATTRIBUTES')) {
-  $USER_EDITABLE_ATTRIBUTES = array();
-  $attrs = explode(',', getenv('USER_EDITABLE_ATTRIBUTES'));
-  foreach ($attrs as $attr) {
-    $attr = trim(strtolower($attr));
-    if ($attr != '') {
-      $USER_EDITABLE_ATTRIBUTES[] = $attr;
+/**
+ * Split string by delimiter, respecting tilde escapes
+ *
+ * @param string $str        String to split
+ * @param string $delimiter  Delimiter character
+ * @return array            Split parts with escapes removed
+ *
+ * Escape character: ~ (tilde)
+ * Examples: ~: for literal colon, ~, for literal comma, ~~ for literal tilde
+ */
+function split_escaped($str, $delimiter) {
+  $parts = array();
+  $current = '';
+  $escaped = false;
+
+  for ($i = 0; $i < strlen($str); $i++) {
+    $char = $str[$i];
+
+    if ($escaped) {
+      $current .= $char;
+      $escaped = false;
+    } elseif ($char === '~') {
+      $escaped = true;
+    } elseif ($char === $delimiter) {
+      $parts[] = $current;
+      $current = '';
+    } else {
+      $current .= $char;
     }
   }
+
+  $parts[] = $current;
+  return $parts;
+}
+
+/**
+ * Parse USER_EDITABLE_ATTRIBUTES entries: attribute[+|^][:Label[+|^][::inputtype]]
+ *
+ * @return array Lower-case attribute name => array with 'label' and 'inputtype', each only if given
+ */
+function parse_user_editable_attributes($config) {
+  $input_types = array('text', 'textarea', 'tel', 'email', 'url', 'checkbox', 'multipleinput', 'binary');
+  $suffixes = array('+' => 'multipleinput', '^' => 'binary');
+  $parsed = array();
+
+  foreach (split_escaped($config, ',') as $entry) {
+    if (trim($entry) == '') { continue; }
+    $fields = array_map('trim', split_escaped($entry, ':'));
+    $name = strtolower($fields[0]);
+    $label = $fields[1] ?? '';
+    $options = array();
+
+    foreach (array(&$name, &$label) as &$field) {
+      $suffix = substr($field, -1);
+      if (isset($suffixes[$suffix])) {
+        $options['inputtype'] = $suffixes[$suffix];
+        $field = rtrim(substr($field, 0, -1));
+      }
+    }
+    unset($field);
+
+    if (!preg_match('/^[\p{L}\p{N}_;-]+$/u', $name)) {
+      error_log("USER_EDITABLE_ATTRIBUTES: ignoring invalid entry '" . trim($entry) . "'");
+      continue;
+    }
+
+    if ($label != '') { $options['label'] = $label; }
+    $type = strtolower($fields[3] ?? '');
+    if (in_array($type, $input_types)) { $options['inputtype'] = $type; }
+
+    $parsed[$name] = $options;
+  }
+
+  return $parsed;
+}
+
+// User-editable attributes - env var overrides the defaults entirely
+$USER_EDITABLE_ATTRIBUTE_OPTIONS = array();
+if (getenv('USER_EDITABLE_ATTRIBUTES')) {
+  $USER_EDITABLE_ATTRIBUTE_OPTIONS = parse_user_editable_attributes(getenv('USER_EDITABLE_ATTRIBUTES'));
+  $USER_EDITABLE_ATTRIBUTES = array_map('strval', array_keys($USER_EDITABLE_ATTRIBUTE_OPTIONS));
 } else {
   $USER_EDITABLE_ATTRIBUTES = get_config_default('USER_EDITABLE_ATTRIBUTES');
 }
@@ -1508,7 +1579,8 @@ function is_user_editable($attribute) {
   if ($USER_EDITABLE_ATTRIBUTES_DISABLED) { return FALSE; }
   $attribute_lower = strtolower(trim($attribute));
   if ($attribute_lower == '') { return FALSE; }
-  if (in_array($attribute_lower, array_map('strtolower', $ATTRIBUTE_BLACKLIST))) { return FALSE; }
+  // Options such as ;binary don't change which attribute is written
+  if (in_array(explode(';', $attribute_lower)[0], array_map('strtolower', $ATTRIBUTE_BLACKLIST))) { return FALSE; }
   if (in_array($attribute_lower, array_map('strtolower', $USER_EDITABLE_ATTRIBUTES))) { return TRUE; }
   return FALSE;
 }

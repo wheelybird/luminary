@@ -50,17 +50,11 @@ $attribute_config = array(
 foreach ($USER_EDITABLE_ATTRIBUTES as $attr) {
   $attr_lower = strtolower($attr);
 
-  // Use predefined config if available, otherwise create default
-  if (isset($attribute_config[$attr_lower])) {
-    $attribute_map[$attr_lower] = $attribute_config[$attr_lower];
-  } else {
-    // Fallback: create readable label from attribute name
-    $label = ucwords(str_replace('_', ' ', $attr));
-    $attribute_map[$attr_lower] = array(
-      'label' => $label,
-      'inputtype' => 'text'
-    );
-  }
+  $defaults = $attribute_config[$attr_lower] ?? array(
+    'label' => ucwords(str_replace('_', ' ', $attr)),
+    'inputtype' => 'text'
+  );
+  $attribute_map[$attr_lower] = array_merge($defaults, $USER_EDITABLE_ATTRIBUTE_OPTIONS[$attr_lower] ?? array());
 }
 
 // Load current user's LDAP entry

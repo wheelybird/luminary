@@ -101,6 +101,10 @@ docker run -e AUDIT_ENABLED=true \
 
 - **mfa_enrolled** - User enrolled in multi-factor authentication
 - **mfa_disabled** - User disabled their MFA
+- **mfa_disabled_by_admin** - Admin disabled a user's MFA
+- **mfa_disable_failure** - Admin's attempt to disable a user's MFA failed
+- **mfa_grace_period_reset** - Admin reset a user's MFA grace period
+- **mfa_grace_period_reset_failure** - Failed grace period reset
 - **mfa_backup_codes_regenerated** - Admin regenerated backup codes for user
 - **mfa_backup_codes_regen_failure** - Failed backup code regeneration
 
@@ -360,7 +364,7 @@ Enable audit logging from the start of deployment. Retroactive logging is imposs
 Set up alerts for:
 - Multiple failed login attempts
 - User/group deletions
-- MFA disablement
+- MFA disablement (`mfa_disabled`, `mfa_disabled_by_admin`) and grace period resets
 - Account unlocks
 - Permission escalations
 

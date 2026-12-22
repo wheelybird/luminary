@@ -601,13 +601,13 @@ function ldap_is_group_member($ldap_connection,$group_name,$username) {
      return FALSE;
    }
 
-   // Placeholder member should never match a real user
-   if (preg_grep ("/^{$username}$/i", $result[0][$membership_attr])) {
-     return TRUE;
+   foreach ($result[0][$membership_attr] as $key => $member) {
+     // ldap_get_entries() adds a 'count' element alongside the members
+     if ($key !== 'count' && strcasecmp($member, (string)$username) === 0) {
+       return TRUE;
+     }
    }
-   else {
-     return FALSE;
-   }
+   return FALSE;
  }
  else {
   return FALSE;
@@ -650,7 +650,7 @@ function ldap_user_group_membership($ldap_connection,$username) {
   }
  }
 
- $ldap_search_query = "(&(objectClass=posixGroup)({$LDAP['group_membership_attribute']}={$username}))";
+ $ldap_search_query = "(&(objectClass=posixGroup)({$LDAP['group_membership_attribute']}=" . ldap_escape($username, "", LDAP_ESCAPE_FILTER) . "))";
  $ldap_search = @ ldap_search($ldap_connection, "{$LDAP['group_dn']}", $ldap_search_query, array($LDAP['group_attribute']));
  $result = ldap_get_entries($ldap_connection, $ldap_search);
 
@@ -940,41 +940,6 @@ function ldap_next_free_gid($ldap_connection,$wanted_gid) {
 
 
 ##################################
-
-/**
- * Split string by delimiter, respecting tilde escapes
- *
- * @param string $str        String to split
- * @param string $delimiter  Delimiter character
- * @return array            Split parts with escapes removed
- *
- * Escape character: ~ (tilde)
- * Examples: ~: for literal colon, ~, for literal comma, ~~ for literal tilde
- */
-function split_escaped($str, $delimiter) {
-  $parts = array();
-  $current = '';
-  $escaped = false;
-
-  for ($i = 0; $i < strlen($str); $i++) {
-    $char = $str[$i];
-
-    if ($escaped) {
-      $current .= $char;
-      $escaped = false;
-    } elseif ($char === '~') {
-      $escaped = true;
-    } elseif ($char === $delimiter) {
-      $parts[] = $current;
-      $current = '';
-    } else {
-      $current .= $char;
-    }
-  }
-
-  $parts[] = $current;
-  return $parts;
-}
 
 function ldap_complete_attribute_array($default_attributes,$additional_attributes) {
 

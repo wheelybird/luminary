@@ -246,6 +246,16 @@ function url($path) {
 
 ######################################################
 
+function session_filename($user_id) {
+
+ // Hashed so that similar usernames (a.min and a-min) can't share a session file
+ return "login_" . hash('sha256', (string)$user_id);
+
+}
+
+
+######################################################
+
 function set_passkey_cookie($user_id,$is_admin) {
 
  # Create a random value, store it locally and set it in a cookie.
@@ -261,7 +271,7 @@ function set_passkey_cookie($user_id,$is_admin) {
   $admin_val = 1;
   $IS_ADMIN = TRUE;
  }
- $filename = preg_replace('/[^a-zA-Z0-9]/','_', $user_id);
+ $filename = session_filename($user_id);
  @ file_put_contents("/tmp/$filename","$passkey:$admin_val:$this_time");
  setcookie('orf_cookie', "$user_id:$passkey", $DEFAULT_COOKIE_OPTIONS);
  $sessto_cookie_opts = $DEFAULT_COOKIE_OPTIONS;
@@ -301,7 +311,7 @@ function validate_passkey_cookie() {
   if (isset($_COOKIE['orf_cookie'])) {
 
     list($user_id,$c_passkey) = explode(":",$_COOKIE['orf_cookie']);
-    $filename = preg_replace('/[^a-zA-Z0-9]/','_', $user_id);
+    $filename = session_filename($user_id);
     $session_file = @ file_get_contents("/tmp/$filename");
     if (!$session_file) {
       if ($SESSION_DEBUG == TRUE) {  error_log("$log_prefix Session: orf_cookie was sent by the client but the session file wasn't found at /tmp/$filename",0); }
@@ -422,7 +432,7 @@ function log_out($method='normal') {
  setcookie('orf_cookie', "", $DEFAULT_COOKIE_OPTIONS);
  setcookie('sessto_cookie', "", $DEFAULT_COOKIE_OPTIONS);
 
- $filename = preg_replace('/[^a-zA-Z0-9]/','_', $USER_ID);
+ $filename = session_filename($USER_ID);
  @ unlink("/tmp/$filename");
 
  // Audit log logout

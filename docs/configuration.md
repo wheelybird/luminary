@@ -429,7 +429,7 @@ Self-service user profile and editable attributes
 
 | Configuration | Type | Default | Environment Variable | Description |
 |--------------|------|---------|---------------------|-------------|
-| User-editable attributes<br><small>Comma-separated list of LDAP attributes users can edit in their profile. If not set, a sensible default list is used.</small> | 🔢 array | `telephonenumber`, `mobile`, `displayname`, ... | `USER_EDITABLE_ATTRIBUTES` | User-editable attributes |
+| User-editable attributes<br><small>Comma-separated list of LDAP attributes users can edit in their profile, each as attribute:Label::inputtype (label and input type are optional; attribute+ allows multiple values). If not set, a sensible default list is used.</small> | 🔢 array | `telephonenumber`, `mobile`, `displayname`, ... | `USER_EDITABLE_ATTRIBUTES` | User-editable attributes |
 | Disable user-editable attributes<br><small>When enabled, users cannot edit any of their profile attributes, regardless of USER_EDITABLE_ATTRIBUTES. The profile page becomes read-only. Use this when you want no self-service attribute editing at all.</small> | ✅ boolean | `FALSE` | `USER_EDITABLE_ATTRIBUTES_DISABLED` | Disable user-editable attributes |
 | Security blacklist of non-editable attributes<br><small>Attributes that users must NEVER be allowed to edit</small> | 🔢 array | `dn`, `uid`, `cn`, ... | - | Security blacklist of non-editable attributes |
 
@@ -437,7 +437,7 @@ Self-service user profile and editable attributes
 
 #### User-editable attributes
 
-Comma-separated list of LDAP attributes users can edit in their profile. If not set, a sensible default list is used.
+Comma-separated list of LDAP attributes users can edit in their profile, each as attribute:Label::inputtype (label and input type are optional; attribute+ allows multiple values). If not set, a sensible default list is used.
 
 **Environment Variable:** `USER_EDITABLE_ATTRIBUTES`
 
@@ -1257,4 +1257,4 @@ Example:
 ---
 
 *This documentation was automatically generated from the configuration registry.*
-*Last updated: 2026-07-30 12:51:43 UTC*
+*Last updated: 2026-12-22 13:46:02 UTC*

@@ -27,9 +27,10 @@ if (isset($_POST["user_id"]) and isset($_POST["password"])) {
 
  $ldap_connection = open_ldap_connection();
  $account_id = ldap_auth_username($ldap_connection,$_POST["user_id"],$_POST["password"]);
- $is_admin = ldap_is_group_member($ldap_connection,$LDAP['admins_group'],$account_id);
 
  if ($account_id != FALSE) {
+
+  $is_admin = ldap_is_group_member($ldap_connection,$LDAP['admins_group'],$account_id);
 
   // Check MFA schema status dynamically if MFA is enabled
   if ($MFA_FEATURE_ENABLED == TRUE) {

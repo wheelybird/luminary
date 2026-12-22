@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Security
+
+- Stricter username matching in admin checks and login sessions. All users should upgrade. Anyone logged in during the upgrade will need to log in again.
+
+### Fixed
+
+- **[#296](https://github.com/wheelybird/luminary/issues/296)** - **Disable MFA** and **Reset Grace Period** on the admin MFA status page are now written to the audit log, whether they succeed or fail, as `mfa_disabled_by_admin`, `mfa_disable_failure`, `mfa_grace_period_reset` and `mfa_grace_period_reset_failure`.
+- **Disable MFA** on the admin MFA status page works again. It always failed with "Failed to disable MFA", because the page never checked whether the TOTP schema was installed.
+- **[#292](https://github.com/wheelybird/luminary/issues/292)** - `USER_EDITABLE_ATTRIBUTES` now supports the documented syntax for labels, input types and the `+` and `^` suffixes, including for attributes that have built-in settings. Previously the whole entry was treated as an attribute name. Entries with an invalid attribute name are ignored and logged. Thanks to **BrainStone** for the report.
+- Users whose usernames contain characters that are special in LDAP filters, such as brackets, can log in when MFA is enabled, and are recognised as admins if they're in the admins group.
+
 ## [2.3.2] - 2026-12-18
 
 ### Security
